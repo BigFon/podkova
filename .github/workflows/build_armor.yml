@@ -1,0 +1,25 @@
+name: Build Horse Armor PNGs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate PNGs and ZIP
+        run: python3 gen_horse_armor.py
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: horse_armor_16x16
+          path: horse_armor_16x16.zip
