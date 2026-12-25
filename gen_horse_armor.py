@@ -1,11 +1,134 @@
 # -*- coding: utf-8 -*-
+import json
 import os
 import struct
 import zipfile
 import zlib
 
-OUT = "horse_armor_16x16"
-ZIP = "horse_armor_16x16.zip"
+NAMESPACE = "minecraft"
+ZIP_PATH = "horseshoes_pack.zip"
+PACK_FORMAT = 69
+
+BASE = [
+    "...hmd....dmh...",
+    "..ohmd....dmho..",
+    "..onmd....dmno..",
+    "..ohmd....dmho..",
+    "..ohmd....dmho..",
+    "..onmd....dmno..",
+    "..ohmd....dmho..",
+    "..olmd....dmlo..",
+    "..olmd....dmlo..",
+    "..olmd....dmlo..",
+    "..olmd....dmlo..",
+    "..ohlllllllho...",
+    "..omlllllllmo...",
+    "....ollllllo....",
+    "......ommo......",
+    "................",
+]
+
+MATERIALS = {
+    "leather": {
+        "o": "#2c190e",
+        "h": "#b87444",
+        "l": "#935630",
+        "m": "#6f3e20",
+        "d": "#4b2814",
+        "n": "#1d1008",
+    },
+    "copper": {
+        "o": "#401e14",
+        "h": "#f0a078",
+        "l": "#d47652",
+        "m": "#b05638",
+        "d": "#7c3723",
+        "n": "#2a120b",
+    },
+    "iron": {
+        "o": "#37373b",
+        "h": "#f0f0f2",
+        "l": "#d0d0d4",
+        "m": "#a4a4aa",
+        "d": "#727278",
+        "n": "#222226",
+    },
+    "gold": {
+        "o": "#4a3208",
+        "h": "#fff6a1",
+        "l": "#f5d142",
+        "m": "#d49f20",
+        "d": "#9c6d14",
+        "n": "#2f1f04",
+    },
+    "diamond": {
+        "o": "#103c46",
+        "h": "#c4faf6",
+        "l": "#62e2e0",
+        "m": "#33adb8",
+        "d": "#1d6f7a",
+        "n": "#09252b",
+    },
+    "netherite": {
+        "o": "#17130f",
+        "h": "#766860",
+        "l": "#544942",
+        "m": "#3b322c",
+        "d": "#26201b",
+        "n": "#0d0a08",
+    },
+}
+
+VARIANT_COLORS = {
+    "feather": {"F": "#ffffff", "f": "#d9d4c5", "a": "#f0c94a"},
+    "lava": {"L": "#ff7b1a", "e": "#ffd257"},
+    "water": {"W": "#eefcff", "i": "#8cd4eb"},
+}
+
+
+def apply_variant(base_grid, variant):
+    g = [list(row) for row in base_grid]
+    if variant == "feather":
+        # Небольшие крылышки по бокам верхней части подковы
+        g[3][1] = "F"
+        g[4][0] = "F"
+        g[4][1] = "f"
+        g[5][1] = "a"
+        g[3][14] = "F"
+        g[4][15] = "F"
+        g[4][14] = "f"
+        g[5][14] = "a"
+    elif variant == "lava":
+        # Раскалённые трещины и угли по дуге
+        for r, c, ch in [
+            (6, 4, "L"),
+            (9, 4, "e"),
+            (11, 5, "L"),
+            (11, 8, "e"),
+            (12, 7, "L"),
+            (12, 10, "e"),
+            (9, 11, "L"),
+            (6, 11, "e"),
+        ]:
+            g[r][c] = ch
+    elif variant == "water":
+        # Иней и лёд по нижней дуге
+        for r, c, ch in [
+            (11, 4, "i"),
+            (11, 11, "i"),
+            (12, 5, "i"),
+            (12, 6, "W"),
+            (12, 9, "W"),
+            (12, 10, "i"),
+            (13, 6, "W"),
+            (13, 7, "i"),
+            (13, 8, "i"),
+            (13, 9, "W"),
+            (14, 7, "W"),
+            (14, 8, "W"),
+        ]:
+            g[r][c] = ch
+    return ["".join(row) for row in g]
 
 
 def hex2rgba(s):
@@ -38,235 +161,36 @@ def png_bytes(grid, pal):
     )
 
 
-PLATE = [
-    "................",
-    "..oooooooooooo..",
-    ".oHHBBBBBBBBBBo.",
-    ".oHBBBBBBBBBBBo.",
-    ".oBBBrBBBBrBBBo.",
-    ".oBBBBBBBBBBBBo.",
-    ".oSSSSSSSSSSSSo.",
-    ".oBBBBBBBBBBBBo.",
-    ".oHBBBBBBBBBBBo.",
-    ".oBBBrBBBBrBBBo.",
-    ".oBBBBBBBBBBBBo.",
-    ".oSSSSSSSSSSSSo.",
-    ".oBBBBBBBBBBBBo.",
-    ".oddddddddddddo.",
-    "..oooooooooooo..",
-    "................",
-]
+def main():
+    assert len(BASE) == 16 and all(len(r) == 16 for r in BASE)
+    mcmeta = json.dumps(
+        {
+            "pack": {
+                "pack_format": PACK_FORMAT,
+                "description": "Horseshoes 16x16 (6 materials x 4 variants)",
+            }
+        },
+        indent=2,
+    ).encode("utf-8")
 
-TEX = {}
+    count = 0
+    with zipfile.ZipFile(ZIP_PATH, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("pack.mcmeta", mcmeta)
+        for mat, base_pal in MATERIALS.items():
+            for var in ("plain", "feather", "lava", "water"):
+                pal = dict(base_pal)
+                pal.update(VARIANT_COLORS.get(var, {}))
+                grid = apply_variant(BASE, var)
+                name = (
+                    f"horseshoe_{mat}.png"
+                    if var == "plain"
+                    else f"horseshoe_{mat}_{var}.png"
+                )
+                arc_path = f"assets/{NAMESPACE}/textures/item/{name}"
+                z.writestr(arc_path, png_bytes(grid, pal))
+                count += 1
+    print(f"OK: {count} PNG -> {ZIP_PATH}")
 
-TEX["horse_armor_iron"] = (
-    {
-        "o": "#37373b",
-        "H": "#e9e9ea",
-        "B": "#c6c6c8",
-        "S": "#9a9a9e",
-        "d": "#6e6e73",
-        "r": "#4a4a50",
-    },
-    PLATE,
-)
 
-TEX["horse_armor_gold"] = (
-    {
-        "o": "#4a3208",
-        "H": "#fff59b",
-        "B": "#f2cf3d",
-        "S": "#d3a021",
-        "d": "#a2741a",
-        "r": "#6b4a12",
-        "g": "#fff2b0",
-    },
-    [
-        "................",
-        "..oooooooooooo..",
-        ".oHHBBBBBBBBBBo.",
-        ".oHBBBBBBBBBBBo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBggggBBBBo.",
-        ".oHBBBggggBBBBo.",
-        ".oBBBBggggBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oddddddddddddo.",
-        "..oooooooooooo..",
-        "................",
-    ],
-)
-
-TEX["horse_armor_diamond"] = (
-    {
-        "o": "#103c46",
-        "H": "#b8f4f0",
-        "B": "#59d9d9",
-        "S": "#35a9b6",
-        "d": "#1f6f7a",
-        "r": "#0f3b45",
-    },
-    [
-        "................",
-        "..oooooooooooo..",
-        ".oHHBBBBBBBBBBo.",
-        ".oHBBBBBBBBBBBo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBHBBHBBBBo.",
-        ".oHBBBHBHBHBBBo.",
-        ".oBBBBHBBHBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oddddddddddddo.",
-        "..oooooooooooo..",
-        "................",
-    ],
-)
-
-TEX["horse_armor_netherite"] = (
-    {
-        "o": "#17130f",
-        "H": "#6d6059",
-        "B": "#4a4039",
-        "S": "#332b25",
-        "d": "#221c17",
-        "r": "#0f0c09",
-        "p": "#7a5f8a",
-    },
-    [
-        "................",
-        "..oooooooooooo..",
-        ".oHHBBBBBBBBBBo.",
-        ".oHBBBBBBBBBBBo.",
-        ".oBBpBBBBBBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oHBBBBBBBBBBBo.",
-        ".oBBrBBBBBBrBBo.",
-        ".oBBBBBBBBBpBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oddddddddddddo.",
-        "..oooooooooooo..",
-        "................",
-    ],
-)
-
-TEX["horse_armor_feather"] = (
-    {
-        "o": "#3b3326",
-        "H": "#ffffff",
-        "B": "#e9e5d8",
-        "S": "#c3bda9",
-        "A": "#f0c94a",
-    },
-    [
-        "................",
-        "................",
-        ".oo..........oo.",
-        ".oHo..oooo..oHo.",
-        ".oHHo.oBBo.oHHo.",
-        ".oHHHoBBBBoHHHo.",
-        ".oHHHBHHHHBHHHo.",
-        "..oHHBHHHHBHHo..",
-        "..oHHBHHHHBHHo..",
-        "...oHBHHHHBHo...",
-        "...oBBHHHHBBo...",
-        "....oBBBBBBo....",
-        ".....oAAAAo.....",
-        "......oooo......",
-        "................",
-        "................",
-    ],
-)
-
-TEX["horse_armor_magma"] = (
-    {
-        "o": "#140d0a",
-        "H": "#3d322c",
-        "B": "#2b2320",
-        "S": "#1c1613",
-        "d": "#120c0a",
-        "L": "#ff8a1e",
-        "l": "#ffd15c",
-    },
-    [
-        "................",
-        "..oooooooooooo..",
-        ".oHHBBBBBBBBBBo.",
-        ".oHBBLLBBBBBBBo.",
-        ".oBBLLlLLBBBBBo.",
-        ".oBBBBLlLLBBBBo.",
-        ".oSSSSLLSSSSSSo.",
-        ".oBBBBlLBBBBBBo.",
-        ".oHBBLLlLLBBBBo.",
-        ".oBBBLBBLBBBBBo.",
-        ".oBBLLBBBLBBBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oddddddddddddo.",
-        "..oooooooooooo..",
-        "................",
-    ],
-)
-
-TEX["horse_armor_frost"] = (
-    {
-        "o": "#123043",
-        "H": "#ffffff",
-        "B": "#bfe9f7",
-        "S": "#8fcde3",
-        "d": "#5a9fb8",
-        "W": "#eafbff",
-    },
-    [
-        "................",
-        "..oooooooooooo..",
-        ".oHHBBBBBBBBBBo.",
-        ".oHBBBBBWBBBBBo.",
-        ".oBBBBWWWWBBBBo.",
-        ".oBBBBWBWBBBBBo.",
-        ".oSSSSBWBSSSSSo.",
-        ".oBBBBWWWBBBBBo.",
-        ".oHBBBBWBBBBBBo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oSSSSSSSSSSSSo.",
-        ".oBBBBBBBBBBBBo.",
-        ".oddddddddddddo.",
-        "..oooooooooooo..",
-        "................",
-    ],
-)
-
-os.makedirs(OUT, exist_ok=True)
-files = []
-for name, (pal, grid) in TEX.items():
-    assert len(grid) == 16 and all(len(r) == 16 for r in grid), name
-    path = os.path.join(OUT, name + ".png")
-    with open(path, "wb") as f:
-        f.write(png_bytes(grid, pal))
-    files.append(path)
-    print("OK", path)
-
-readme = os.path.join(OUT, "README.txt")
-with open(readme, "w", encoding="utf-8") as f:
-    f.write(
-        "Horse armor 16x16 vanilla-style textures\n"
-        "iron / gold / diamond / netherite / feather / magma / frost\n"
-        "All 16x16 RGBA PNG, transparent background.\n"
-    )
-files.append(readme)
-
-with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as z:
-    for p in files:
-        z.write(p, os.path.basename(p))
-print("Saved:", ZIP)
+if __name__ == "__main__":
+    main()
