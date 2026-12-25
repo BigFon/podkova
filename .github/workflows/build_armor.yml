@@ -15,11 +15,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate PNGs and ZIP
-        run: python3 gen_horse_armor.py
+      - name: Generate PNGs and ZIPs
+        run: |
+          for f in gen_*.py; do
+            if [ -f "$f" ]; then
+              echo "Running $f"
+              python3 "$f"
+            fi
+          done
+          ls -la
 
-      - name: Upload ZIP artifact
+      - name: Upload ZIP artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: horse_armor_16x16
-          path: horse_armor_16x16.zip
+          name: minecraft-textures
+          path: "*.zip"
+          if-no-files-found: error
